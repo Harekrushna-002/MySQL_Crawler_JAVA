@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8"/>
+    <title>Schema Crawler — Control Panel (Simple)</title>
+    <style>
+        body {
+             font-family: Arial, sans-serif;
+             margin:18px;
+             background:#f7f8fb;
+             color:#222;
+        }
+        header {
+             display:flex;
+             gap:12px;
+             align-items:center;
+             margin-bottom:14px;
+        }
+        h2 {
+             margin:0;
+        }
+        .btn {
+             padding:8px 12px;
+             border-radius:6px;
+             background:#2b7cff;
+             color:white;
+             text-decoration:none;
+             cursor:pointer;
+             border:none;
+        }
+        .btn.secondary {
+             background:#6c757d;
+        }
+        .layout {
+             display:flex;
+             gap:16px;
+             margin-top:12px;
+        }
+        .left {
+             width:300px;
+             background:white;
+             padding:12px;
+             border-radius:6px;
+             border:1px solid #e0e6ef;
+        }
+        .right {
+             flex:1;
+             background:white;
+             padding:12px;
+             border-radius:6px;
+             border:1px solid #e0e6ef;
+
+        }
+        .list-search {
+             display:flex;
+             gap:8px;
+             margin-bottom:8px;
+        }
+        #tablesList {
+             list-style:none;
+             padding:0;
+             margin:0;
+             max-height:720px;
+             overflow:auto;
+        }
+        #tablesList li {
+             padding:8px;
+             border-radius:6px;
+             margin-bottom:6px;
+             cursor:pointer;
+             background:#f0f6ff;
+             color:#0b63ce; border:1px
+             solid #d8e7ff;
+             font-weight:600; display:flex;
+             justify-content:space-between;
+             align-items:center;
+        }
+        #tablesList li:hover {
+             background:#e2efff;
+             color:#084a9e;
+        }
+        .meta {
+             margin-bottom:10px;
+             font-size:14px;
+             color:#333;
+        }
+        pre {
+             background:#1e1e1e;
+             color:#ddd;
+             padding:12px;
+             border-radius:6px;
+             overflow:auto; max-height:520px; white-space:pre-wrap;
+        }
+
+        /* --- Table styling --- */
+        table.cols {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 16px;
+            font-size: 14px;
+            background: #ffffff;
+            border: 1px solid #d0d7e2;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+        table.cols th {
+            background: #e3eaf7;
+            color: #1a3d7c;
+            font-weight: bold;
+            padding: 12px;
+            border-bottom: 2px solid #c3cee3;
+            text-align: left;
+        }
+        table.cols td {
+            padding: 10px;
+            border-bottom: 1px solid #e4e7ef;
+            color: #333;
+        }
+        table.cols tr:nth-child(even) td {
+            background:#f7f9fc;
+        }
+        table.cols tr:nth-child(odd) td {
+            background:#ffffff;
+        }
+        table.cols tr:hover td {
+            background:#dce7ff;
+            color:#000;
+            cursor:pointer;
+        }
+        table.cols td, table.cols th {
+            border-right:1px solid #dfe4ec;
+        }
+        table.cols td:last-child,
+        table.cols th:last-child {
+            border-right:none;
+        }
+
+        .small {
+            font-size:13px;
+            color:#666;
+        }
+        .inline-link {
+            color:#2b7cff;
+            cursor:pointer;
+        }
+        .section-title {
+            margin:8px 0 6px 0;
+            font-weight:600;
+            color:#333;
+        }
+    </style>
+</head>
+
+<body>
+<header>
+    <h2>Schema Crawler</h2>
+    <div style="margin-left:18px;">
+        <button id="writeBtn" class="btn">Write all .java</button>
+        <button id="zipBtn" class="btn secondary" style="margin-left:8px;">Download ZIP</button>
+
+        <!--  NEW: SCHEMA BUTTON -->
+        <button id="schemaBtn" class="btn secondary" style="margin-left:8px;">Schema</button>
+    </div>
+</header>
+
+<div class="layout">
+    <div class="left">
+        <div class="list-search">
+            <input id="tableSearch" placeholder="Filter tables..." style="flex:1;padding:8px;border-radius:6px;border:1px solid #ccc" oninput="filterTables()" />
+            <button onclick="clearSearch()" class="btn secondary">Clear</button>
+        </div>
+
+        <ul id="tablesList"></ul>
+    </div>
+
+    <div class="right">
+        <div id="tableInfo" class="meta">Click a table on the left to view details</div>
+
+        <div class="section-title">Columns</div>
+        <div id="columnsArea"><div class="small">Select a table to see columns.</div></div>
+
+        <div class="section-title">Primary Keys</div>
+        <div id="pkArea" class="small">-</div>
+
+        <div class="section-title">Foreign Keys</div>
+        <div id="fkArea" class="small">-</div>
+
+        <div class="section-title">Indexes</div>
+        <div id="idxArea" class="small">-</div>
+
+        <div style="margin-top:12px; display:flex; gap:8px;">
+            <input id="classNameInput" placeholder="Class name" style="padding:8px;border-radius:6px;border:1px solid #ccc;flex:1" />
+            <button id="downloadClassBtn" class="btn">Download Class</button>
+        </div>
+
+        <h3 style="margin-top:14px">Generated Java</h3>
+        <pre id="javaSource">// Generated Java source will appear here</pre>
+
+        <!-- NEW SCHEMA SECTION -->
+        <h3 style="margin-top:18px">Full Schema</h3>
+        <pre id="schemaArea">// Schema will appear here</pre>
+    </div>
+</div>
+
+<script>
+    let allTables = [];
+    let allModels = [];
+    let currentTable = null;
+
+    async function fetchTables() {
+        const res = await fetch('/api/schema/tables');
+        allTables = await res.json();
+        renderTables(allTables);
+        await fetchModels();
+    }
+
+    function renderTables(tables) {
+        const ul = document.getElementById('tablesList');
+        ul.innerHTML = '';
+        tables.forEach(t => {
+            const li = document.createElement('li');
+            li.textContent = t;
+            li.onclick = () => loadTable(t);
+            ul.appendChild(li);
+        });
+    }
+
+    async function fetchModels() {
+        const res = await fetch('/api/schema/models/java');
+        allModels = await res.json();
+    }
+
+    async function loadTable(tableName) {
+        currentTable = tableName;
+
+        // show loading state
+        document.getElementById('tableInfo').textContent = 'Loading ' + tableName + ' ...';
+        document.getElementById('javaSource').textContent = '// Loading...';
+        document.getElementById('columnsArea').innerHTML = '';
+        document.getElementById('pkArea').textContent = '';
+        document.getElementById('fkArea').textContent = '';
+        document.getElementById('idxArea').textContent = '';
+        document.getElementById('classNameInput').value = '';
+
+        try {
+            // ensure models list is up-to-date so we can auto-fill class name
+            await fetchModels();
+
+            // fetch table metadata
+            const res = await fetch('/api/schema/tables/' + encodeURIComponent(tableName));
+            if (!res.ok) {
+                document.getElementById('tableInfo').textContent = 'Table not found';
+                document.getElementById('javaSource').textContent = '';
+                return;
+            }
+            const table = await res.json();
+
+            document.getElementById('tableInfo').innerHTML =
+                `<strong>${tableName}</strong>  <span class="small">(${(table.columns||[]).length} columns)</span>`;
+
+            // columns
+            if (table.columns && table.columns.length) {
+                let html = `<table class="cols"><thead><tr><th>Name</th><th>Type</th><th>Nullable</th><th>Auto</th><th>Default</th></tr></thead><tbody>`;
+                table.columns.forEach(c => {
+                    html += `<tr>
+                        <td>${c.name}</td>
+                        <td>${c.typeName}${c.size ? ' ('+c.size+')' : ''}</td>
+                        <td>${c.nullable ? 'YES' : 'NO'}</td>
+                        <td>${c.autoIncrement ? 'YES' : ''}</td>
+                        <td>${c.defaultValue || ''}</td>
+                    </tr>`;
+                });
+                html += `</tbody></table>`;
+                document.getElementById('columnsArea').innerHTML = html;
+            } else {
+                document.getElementById('columnsArea').innerHTML = '<div class="small">No columns found</div>';
+            }
+
+            // primary keys
+            document.getElementById('pkArea').textContent = (table.primaryKeys && table.primaryKeys.length) ? table.primaryKeys.join(', ') : '-';
+
+            // foreign keys
+            if (table.foreignKeys && table.foreignKeys.length) {
+                let fkHtml = '<ul class="small" style="padding-left:14px;margin:0">';
+                table.foreignKeys.forEach(fk => {
+                    fkHtml += `<li>${fk.fkColumnName || '?'} → ${fk.pkTableName}.${fk.pkColumnName}</li>`;
+                });
+                fkHtml += '</ul>';
+                document.getElementById('fkArea').innerHTML = fkHtml;
+            } else {
+                document.getElementById('fkArea').textContent = '-';
+            }
+
+            // indexes
+            if (table.indexes && table.indexes.length) {
+                let idxHtml = '<ul class="small" style="padding-left:14px;margin:0">';
+                table.indexes.forEach(ix => {
+                    idxHtml += `<li>${ix.indexName || '(anonymous)'} — ${ix.columnName || '-' }${ix.nonUnique ? ' (non-unique)' : ' (unique)'}</li>`;
+                });
+                idxHtml += '</ul>';
+                document.getElementById('idxArea').innerHTML = idxHtml;
+            } else {
+                document.getElementById('idxArea').textContent = '-';
+            }
+
+            // generated java (from models) — auto-fill class name if found
+            const found = allModels.find(m => m.tableName.toLowerCase() === tableName.toLowerCase());
+            if (found) {
+                // replace escaped angle brackets if present and show source
+                const src = found.javaSource.replace(/\\u003C/g,'<').replace(/\\u003E/g,'>');
+                document.getElementById('javaSource').textContent = src;
+                document.getElementById('classNameInput').value = found.className || '';
+            } else {
+                document.getElementById('javaSource').textContent = '// No generated source for ' + tableName;
+                document.getElementById('classNameInput').value = '';
+            }
+
+        } catch (err) {
+            document.getElementById('tableInfo').textContent = 'Error loading table';
+            document.getElementById('javaSource').textContent = '// Error: ' + err.message;
+            document.getElementById('classNameInput').value = '';
+            console.error(err);
+        }
+    }
+
+
+    function filterTables() {
+        const q = document.getElementById('tableSearch').value.toLowerCase();
+        renderTables(allTables.filter(t => t.toLowerCase().includes(q)));
+    }
+
+    function clearSearch() {
+        document.getElementById('tableSearch').value = "";
+        renderTables(allTables);
+    }
+
+    document.getElementById('writeBtn').onclick = () => fetch('/api/schema/models/java/write');
+    document.getElementById('zipBtn').onclick = () => window.open('/api/schema/models/java/download-all');
+    document.getElementById('downloadClassBtn').onclick = () => {
+        const name = document.getElementById('classNameInput').value;
+        window.open('/api/schema/models/java/download/' + name);
+    };
+
+
+    //  NEW FUNCTION — LOAD FULL SCHEMA
+    async function loadSchema() {
+        const res = await fetch('/api/schema');
+        const json = await res.json();
+        document.getElementById('schemaArea').textContent =
+                JSON.stringify(json, null, 2);
+    }
+
+    //  NEW BUTTON EVENT
+    document.getElementById('schemaBtn').onclick = loadSchema;
+
+    (async () => { await fetchTables(); })();
+</script>
+</body>
+</html>
